@@ -1,6 +1,8 @@
-function [beats, stages] = ligtenberg(x, fs)
+function [beats, stages] = ligtenberg(x, fs, variant)
 %LIGTENBERG Enokanalni detektor po Ligtenbergu in Kuntu (1983), razdelek II.
 % Vhod je odvod v mV. Izhod so indeksi WFDB (od 0) pri izvorni frekvenci.
+if nargin < 3, variant = 'baseline'; end
+variant = validatestring(variant, {'baseline','improved'});
 x = double(x(:));
 assert(ismember(fs,[250 360]) && numel(x) >= 2*fs && all(isfinite(x)), ...
     'Potrebujem vsaj dve sekundi signala pri 250 ali 360 Hz.');
@@ -31,20 +33,24 @@ energy = max(energy,0);
 
 % 4. Maksimum v oknu +/-7. Ob enakih sosednjih vrhovih vzemi prvega.
 peaks = find(energy == movmax(energy,15) & energy > [0; energy(1:end-1)]);
-values = energy(peaks);
-muQ = max(energy(1:500));
-muOther = min(energy(1:500));
-qrs = false(size(peaks));
-if nargout > 1, thresholds = zeros(size(peaks)); end
-for i = 1:numel(peaks)
-    v = values(i);
-    if nargout > 1, thresholds(i) = (muQ+muOther)/2; end
-    % Enačbi (6a,b). Posodobi se le središče bližjega razreda.
-    if abs(v-muQ) < abs(v-muOther)
-        qrs(i) = true;
-        muQ = 0.9*muQ + 0.1*v;
-    else
-        muOther = 0.9*muOther + 0.1*v;
+if strcmp(variant,'improved')
+    [qrs,thresholds] = improved_classifier(energy,peaks);
+else
+    values = energy(peaks);
+    muQ = max(energy(1:500));
+    muOther = min(energy(1:500));
+    qrs = false(size(peaks));
+    if nargout > 1, thresholds = zeros(size(peaks)); end
+    for i = 1:numel(peaks)
+        v = values(i);
+        if nargout > 1, thresholds(i) = (muQ+muOther)/2; end
+        % Enačbi (6a,b). Posodobi se le središče bližjega razreda.
+        if abs(v-muQ) < abs(v-muOther)
+            qrs(i) = true;
+            muQ = 0.9*muQ + 0.1*v;
+        else
+            muOther = 0.9*muOther + 0.1*v;
+        end
     end
 end
 
@@ -64,7 +70,15 @@ for i = 1:numel(centres)
         locations(i) = z(nearest);
     end % Če ni prehoda, ohranimo središče energijskega vrha.
 end
-beats = unique(round((locations(:)-1)*(fs/250)));
+samples = round((locations(:)-1)*(fs/250));
+if strcmp(variant,'improved')
+    % Interpolacija ničle lahko razmik znova skrajša pod 200 ms.
+    accepted = find(qrs);
+    keep = refractory_mask(samples,energy(centres),round(0.2*fs));
+    qrs(accepted(~keep)) = false;
+    samples = samples(keep);
+end
+beats = unique(samples);
 beats = beats(beats >= 0 & beats < originalLength);
 
 if nargout > 1

@@ -71,8 +71,53 @@ indeksov in ga šele nato primerja z referenco. Izvornih datotek ne spreminja.
    Gre za lastno primerjavo na celotnem zapisu, tudi v prvih petih minutah.
    `read_beats.m` upošteva samo kode utripov po WFDB isqrs.
 
-Ta različica je osnova za poznejšo primerjavo z lastnimi izboljšavami.
-Referenčne anotacije so dostopne le pri preverjanju in evalvaciji.
+## Izboljšana različica in primerjava
+
+V MATLAB-u iz korena projekta zaženi en ukaz.
+
+```matlab
+[summary, comparison] = run_improved();
+```
+
+Ta ukaz najprej izvede `test_improved`, nato obdela obe zbirki in rezultate
+primerja z osnovno različico iz `results/baseline_2026-12-13/`. Ponovni zagon
+osnovnega detektorja ni potreben. Za eno zbirko uporabi `run_improved('mit')`
+ali `run_improved('ltst')`. Za en sam zapis brez evalvacije uporabi
+`detect_qrs('102', [], 'improved')`. Obstoječa klica `run_all()` in
+`detect_qrs('102')` še vedno zaženeta osnovno različico.
+
+Vsi novi izvozi so v `output/improved/`. Pri skupnem zagonu sta poleg
+anotacij in metrik na voljo dve primerjalni tabeli.
+
+- `all_comparison.csv` vsebuje rezultate obeh metod za vsak posnetek.
+- `all_comparison_summary.csv` vsebuje primerjavo skupnih rezultatov vsake
+  zbirke. Stolpca `DeltaSe` in `DeltaPplus` pomenita novo vrednost minus
+  osnovno v odstotnih točkah. Preveri tudi spremembe števila FP in FN.
+
+Pri ločenih zagonih se predpona `all_` spremeni v `mit_` ali `ltst_`.
+Primerjava preveri imena posnetkov, odvode, frekvence in število referenčnih
+utripov. Obe metodi uporabljata enako predobdelavo, lokalizacijo vrhov in
+evalvacijo. Detektor deluje brez dostopa do referenčnih oznak.
+
+### Lastne spremembe v klasifikatorju
+
+1. Za vsako sekundo izračunamo maksimum energije. Mediana do devetih
+   zaporednih maksimumov (trenutni, štirje prejšnji in štirje naslednji)
+   daje lokalno raven S. Središče QRS omejimo na 0,65–1,4 S in središče
+   šuma na največ 0,25 S. Pri posodobitvi središča QRS upoštevamo največ
+   1,6 S. Tako ena konica težje dvigne prag za preostanek zapisa.
+2. Prag je na četrtini razdalje od središča šuma do središča QRS. Nižji
+   prag lahko zazna več šibkih utripov, lahko pa tudi poveča število FP.
+3. Med vrhovi, ki so manj kot 200 ms narazen, obdržimo močnejšega.
+   Razmik ponovno preverimo po interpolaciji položaja utripa.
+4. Pri razmiku RR vsaj 500 ms in vsaj 1,65-kratniku lokalne mediane devetih
+   intervalov RR znova pregledamo zavrnjene vrhove. Sprejmemo največ enega,
+   najmočnejšega nad polovico njegovega prvotnega praga, če je od obeh
+   sosedov oddaljen vsaj 260 ms in vsaj 45 % lokalne mediane RR.
+
+Pravila uporabljajo tudi prihodnje vzorce in so namenjena obdelavi posnetkov.
+Izbrali smo jih po pregledu napak na istih zbirkah, zato primerjava opisuje
+uspešnost na teh podatkih. Za neodvisno oceno bi potrebovali ločene podatke.
 
 ## Viri
 

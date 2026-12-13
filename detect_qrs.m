@@ -1,11 +1,13 @@
-function [beats, info] = detect_qrs(record, outputDir)
+function [beats, info] = detect_qrs(record, outputDir, variant)
 %DETECT_QRS Obdelaj celoten zapis brez uporabe referenčnih oznak .atr.
 % Primer: detect_qrs('100') ali detect_qrs('s20011').
-if nargin < 2
-    outputDir = fullfile(fileparts(mfilename('fullpath')), 'output', 'baseline');
+if nargin < 3, variant = 'baseline'; end
+variant = validatestring(variant, {'baseline','improved'});
+if nargin < 2 || isempty(outputDir)
+    outputDir = fullfile(fileparts(mfilename('fullpath')), 'output', variant);
 end
 [x, fs, info] = load_record(record);
-beats = ligtenberg(x, fs);
+beats = ligtenberg(x, fs, variant);
 if ~isfolder(outputDir), mkdir(outputDir); end
 info.fs = fs;
 info.output = fullfile(outputDir, info.name);

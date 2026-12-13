@@ -8,10 +8,16 @@ if nargin < 2 || isempty(outputDir)
 end
 [x, fs, info] = load_record(record);
 beats = ligtenberg(x, fs, variant);
+if strcmp(variant, 'improved')
+    assert(all(diff(beats) >= round(0.20*fs)), ...
+        'Prekratek razmik med zaznavami v %s.', info.name);
+end
 if ~isfolder(outputDir), mkdir(outputDir); end
 info.fs = fs;
 info.output = fullfile(outputDir, info.name);
 save_annotations(info.output, beats);
+saved = read_beats([info.output '.qrs']);
+assert(isequal(saved(:), beats(:)), 'Pretvorba %s.qrs ni uspela.', info.name);
 if nargout == 0
     fprintf('%s (%s, %d Hz): %d utripov. Izhod: %s.qrs\n', ...
         info.name, info.lead, fs, numel(beats), info.output);

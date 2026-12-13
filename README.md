@@ -1,56 +1,70 @@
 # OBSS 1.b · Detekcija kompleksov QRS
 
-Osnovna izvedba enokanalnega detektorja po članku A. Ligtenberg in M. Kunt,
+Osnovna in izboljšana izvedba enokanalnega detektorja po članku A. Ligtenberg in M. Kunt,
 *A Robust-Digital QRS-Detection Algorithm for Arrhythmia Monitoring* (1983),
 str. 273–286, [DOI](https://doi.org/10.1016/0010-4809(83)90027-7).
 
-## Prvi zagon v MATLAB-u
+## Zagon
 
-Za trenutno mapo v MATLAB-u izberi korensko mapo tega repozitorija.
-Skripte uporabljajo osnovne funkcije MATLAB-a brez dodatnih toolboxov.
-Pričakujejo datoteke `.hea`, `.dat` in za evalvacijo še `.atr` neposredno
-v mapah `mit-bih-arrhythmia` in `long-term-st`.
+MATLAB zazna utripe in shrani anotacije. Orodji WFDB `bxb` in `sumstats`
+jih nato primerjata z referencami in izračunata metrike. Če so izvozi za obe
+različici že pripravljeni, lahko takoj zaženeš drugi korak.
 
-```matlab
-quick_test
-```
+### 1. Detekcija v MATLAB-u
 
-Preizkus obdeluje prvih 60 sekund zapisov `100`, `s20011` in `s30751`.
-Preveri začetne vzorce, referenčne oznake, zapis dolgih razmikov,
-ujemanje ena proti ena in branje izvozov. Za vsak posnetek pokaže deset
-sekund okoli prve napake oziroma prvih deset sekund, če napak ni.
-Grafe shrani v `output/preview/` skupaj s kratkimi anotacijami.
-Navpične črte so reference, krogi pravilne zaznave, križci odvečne zaznave
-in kvadrati spregledani utripi. Ti kratki izseki niso za oddajo.
-
-## Celotni posnetki
+Za trenutno mapo v MATLAB-u izberi koren projekta. Zadošča osnovni MATLAB.
+V mapah `mit-bih-arrhythmia/` in `long-term-st/` morajo biti neposredno
+datoteke `.hea` in `.dat`. Referenčne datoteke `.atr` potrebuje šele WFDB.
 
 ```matlab
-detect_qrs('100')             % en posnetek brez evalvacije
-mit = run_all('mit');         % samo 48 posnetkov MIT-BIH
-ltst = run_all('ltst');       % samo 86 posnetkov Long-Term ST
+run_all()    % 48 zapisov MIT-BIH in 86 zapisov Long-Term ST, obe različici
 ```
 
-Namesto zadnjih dveh ukazov lahko obe zbirki obdelaš z enim ukazom.
+Za vsak posnetek MATLAB izpiše število zaznav. Osnovna različica piše v
+`output/baseline/`, izboljšana pa v `output/improved/`. Ponovni zagon prepiše
+izbrane izvoze. Datoteka `.asc` vsebuje en indeks na vrstico, `.qrs` pa enake
+indekse v binarni obliki WFDB MIT s tipom Q (nerazvrščen utrip). Indeksi se
+začnejo pri 0 in so podani pri izvorni frekvenci. Za indeksiranje v MATLAB-u
+prištej 1. Funkcija `detect_qrs` z `read_beats` preveri, ali binarni izvoz
+vsebuje natanko zaznane indekse.
+
+Za delni zagon izberi enega od naslednjih ukazov.
 
 ```matlab
-results = run_all();
+run_all('mit')                       % obe različici na MIT-BIH
+run_all('ltst', 'baseline')          % samo osnovna na Long-Term ST
+run_all('all', 'baseline')           % samo osnovna na obeh zbirkah
+run_improved()                       % enako kot run_all('all', 'improved')
+run_improved('mit')                  % samo izboljšana na MIT-BIH
+detect_qrs('100')                    % en zapis, osnovna različica
+detect_qrs('102', [], 'improved')    % en zapis, izboljšana različica
 ```
 
-Rezultati so v `output/baseline/`. Ponovni zagon prepiše rezultate izbranih
-posnetkov. Datoteka `.asc` vsebuje en indeks na vrstico, `.qrs` njegovo
-binarno pretvorbo WFDB MIT s tipom Q (nerazvrščen utrip). Indeksi se začnejo
-pri 0 in so podani pri frekvenci izvornega zapisa. Za indeksiranje v MATLAB-u
-prištej 1. Funkcija `run_all` ponovno prebere vsak izvoz, preveri enakost
-indeksov in ga šele nato primerja z referenco. Izvornih datotek ne spreminja.
+Izbirni preizkus `quick_test` obdela prvih 60 sekund zapisov `100`, `s20011`
+in `s30751` z obema različicama. Preveri dekodiranje, zapis dolgih razmikov
+in branje izvozov. Grafe prvih desetih sekund in kratke anotacije shrani v
+`output/preview/`. Rdeči krogi označujejo zaznave. WFDB teh izsekov ne uporabi.
 
-- `mit_metrics.csv` in `ltst_metrics.csv` vsebujeta po eno vrstico na zapis.
-- `all_summary.csv` vsebuje vsote po zbirkah pri skupnem zagonu. Ločena zagona
-  ustvarita `mit_summary.csv` in `ltst_summary.csv`.
-- `Se = 100 TP / (TP + FN)` in `Pplus = 100 TP / (TP + FP)`. Skupna odstotka
-  se izračunata iz vsot TP, FP in FN. Pri imenovalcu 0 je rezultat NaN.
+### 2. Vrednotenje v PowerShellu
+
+Za obe zbirki potrebuješ še datoteke `.atr` poleg pripadajočih `.hea` ter vse
+izvoze `.qrs` obeh različic. Če orodji še nista prevedeni, najprej sledi
+[navodilom za pripravo WFDB](#priprava-orodij-wfdb). Nato v korenu projekta zaženi
+
+```powershell
+.\evaluate_wfdb.ps1
+```
+
+Rezultati so v [results/wfdb/summary.csv](results/wfdb/summary.csv).
+Za poročilo uporabi vrstice `default`. Za nov izračun metrik iz istih
+anotacij ni treba ponovno zagnati detektorjev.
 
 ## Metoda in izvedbene odločitve
+
+V `ligtenberg.m` glavna funkcija prikazuje pet korakov iz članka.
+Osnovni klasifikator je lokalna funkcija `baseline_classifier`. Izboljšani
+klasifikator je v `improved_classifier.m`, kjer so ločeni ocena lokalne
+energije, razvrščanje vrhov in ponovno iskanje spregledanih utripov.
 
 1. `load_record.m` dekodira prvi kanal zapisa 212 z dvema ali tremi kanali.
    Ob branju celotnega zapisa preveri tudi kontrolno vsoto iz glave.
@@ -65,41 +79,8 @@ indeksov in ga šele nato primerja z referenco. Izvornih datotek ne spreminja.
    Uteži za staro središče in nov maksimum sta 0,9 in 0,1.
 5. Zadnji korak interpretiramo kot najbližji interpoliran prehod odvoda skozi
    ničlo v okolici ±10 vzorcev. Če ga ni, ohranimo lokacijo energijskega vrha.
-6. `evaluate_qrs.m` časovno urejene utripe poveže ena proti ena od začetka
-   do konca zapisa. Sprejme največ 150 ms razlike (37 vzorcev pri 250 Hz,
-   54 pri 360 Hz). Izbrana toleranca sledi privzeti širini okna WFDB bxb.
-   Gre za lastno primerjavo na celotnem zapisu, tudi v prvih petih minutah.
-   `read_beats.m` upošteva samo kode utripov po WFDB isqrs.
 
-## Izboljšana različica in primerjava
-
-V MATLAB-u iz korena projekta zaženi en ukaz.
-
-```matlab
-[summary, comparison] = run_improved();
-```
-
-Ta ukaz najprej izvede `test_improved`, nato obdela obe zbirki in rezultate
-primerja z osnovno različico iz `results/baseline_2026-12-13/`. Ponovni zagon
-osnovnega detektorja ni potreben. Za eno zbirko uporabi `run_improved('mit')`
-ali `run_improved('ltst')`. Za en sam zapis brez evalvacije uporabi
-`detect_qrs('102', [], 'improved')`. Obstoječa klica `run_all()` in
-`detect_qrs('102')` še vedno zaženeta osnovno različico.
-
-Vsi novi izvozi so v `output/improved/`. Pri skupnem zagonu sta poleg
-anotacij in metrik na voljo dve primerjalni tabeli.
-
-- `all_comparison.csv` vsebuje rezultate obeh metod za vsak posnetek.
-- `all_comparison_summary.csv` vsebuje primerjavo skupnih rezultatov vsake
-  zbirke. Stolpca `DeltaSe` in `DeltaPplus` pomenita novo vrednost minus
-  osnovno v odstotnih točkah. Preveri tudi spremembe števila FP in FN.
-
-Pri ločenih zagonih se predpona `all_` spremeni v `mit_` ali `ltst_`.
-Primerjava preveri imena posnetkov, odvode, frekvence in število referenčnih
-utripov. Obe metodi uporabljata enako predobdelavo, lokalizacijo vrhov in
-evalvacijo. Detektor deluje brez dostopa do referenčnih oznak.
-
-### Lastne spremembe v klasifikatorju
+## Izboljšave klasifikatorja
 
 1. Za vsako sekundo izračunamo maksimum energije. Mediana do devetih
    zaporednih maksimumov (trenutni, štirje prejšnji in štirje naslednji)
@@ -118,6 +99,53 @@ evalvacijo. Detektor deluje brez dostopa do referenčnih oznak.
 Pravila uporabljajo tudi prihodnje vzorce in so namenjena obdelavi posnetkov.
 Izbrali smo jih po pregledu napak na istih zbirkah, zato primerjava opisuje
 uspešnost na teh podatkih. Za neodvisno oceno bi potrebovali ločene podatke.
+
+## Vrednotenje z WFDB 10.7.0
+
+V [summary.csv](results/wfdb/summary.csv) so skupne metrike za vseh 48 zapisov
+MIT-BIH in 86 zapisov Long-Term ST. Za primerjavo uporabi vrstice `default`.
+Odstotka sta iz vrstice `Gross` prve tabele programa `sumstats`, izračunana
+iz vsot po zbirki. Stolpca `Se` in `Pplus` ustrezata `Q Se` in `Q +P`.
+
+| Zbirka | Različica | TP | FP | FN | Se (%) | +P (%) |
+|---|---|---:|---:|---:|---:|---:|
+| MIT-BIH | Osnovna | 82 674 | 3 475 | 8 611 | 90,57 | 95,97 |
+| MIT-BIH | Izboljšana | 90 966 | 409 | 319 | 99,65 | 99,55 |
+| Long-Term ST | Osnovna | 7 429 709 | 49 039 | 1 433 938 | 83,82 | 99,34 |
+| Long-Term ST | Izboljšana | 8 849 683 | 113 723 | 13 964 | 99,84 | 98,73 |
+
+### Postopek
+
+Za vsak zapis se izvede `bxb -r RECORD -a atr qrs -l beats.txt shutdown.txt`.
+Referenca je `.atr`, izhod detektorja pa `.qrs`. Program `sumstats` ločeno
+povzame obe tabeli. V [results/wfdb](results/wfdb/) je za vsako kombinacijo
+protokola, zbirke in različice ena datoteka z obema izpisoma.
+
+- `default` uporablja privzeti začetek pri 5 minutah in toleranco 150 ms.
+- `full` doda `-f 0` in vključi tudi prvih pet minut. Pri tej nastavitvi
+  WFDB pričakovano opozori na nestandardno primerjavo.
+
+Pri zapisu `207` program `bxb` pri vrednotenju celotnega posnetka izpusti
+472 oznak v šestih intervalih med `VFON` in `VFOFF`. Toleranca 150 ms
+ustreza 38 vzorcem pri 250 Hz in 54 vzorcem pri 360 Hz.
+
+Za vsak zagon nastanejo ločene vmesne tabele v `output/wfdb-*/`. Po preverjanju
+vseh kombinacij skripta nadomesti poročila v `results/wfdb/`. Zaznav in
+referenc ne spreminja.
+
+### Priprava orodij WFDB
+
+Za evalvacijo potrebujes `bxb.exe` in `sumstats.exe` iz
+[paketa WFDB 10.7.0](https://physionet.org/content/wfdb/10.7.0/).
+Mapo z obema programoma (npr. `C:\wfdb\bin`) dodaj v uporabniski `PATH`.
+V novem PowerShellu v korenu projekta preveri poti in zazeni evalvacijo.
+
+```powershell
+Get-Command bxb.exe, sumstats.exe
+.\evaluate_wfdb.ps1
+```
+
+Pot lahko podas tudi neposredno z `.\evaluate_wfdb.ps1 -Bin "C:\wfdb\bin"`.
 
 ## Viri
 

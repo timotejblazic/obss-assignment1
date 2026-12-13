@@ -40,6 +40,8 @@ for k = 1:numel(names)
     [s,hitRef,hitDet] = evaluate_qrs(ref,det,fs);
     fprintf('%s (60 s, %d Hz, %s): TP=%d FP=%d FN=%d Se=%.2f%% +P=%.2f%%\n', ...
         info.name,fs,info.lead,s.TP,s.FP,s.FN,s.Se,s.Pplus);
+    if any(~hitRef), fprintf('  FN pri %.3f s\n',ref(~hitRef)/fs); end
+    if any(~hitDet), fprintf('  FP pri %.3f s\n',det(~hitDet)/fs); end
     plot_stages(base,info.name,x,fs,stages,ref,det,hitRef,hitDet);
 end
 fprintf('Preizkusi so uspeli. Grafi in kratki izseki so v %s\n',out);
@@ -50,22 +52,38 @@ fig = figure('Name',name,'Color','w','Position',[60 60 1120 780]);
 layout = tiledlayout(fig,4,1,'TileSpacing','compact','Padding','compact');
 t = (0:numel(x)-1)/fs;
 u = (0:numel(stages.energy)-1)/stages.fs;
+% Ob napaki prikaži njeno okolico na vseh štirih grafih.
+errors = [ref(~hitRef); det(~hitDet)];
+startSec = 0;
+if ~isempty(errors)
+    startSec = max(0,min(floor(min(errors)/fs)-5,numel(x)/fs-10));
+end
+limits = startSec + [0 10];
 nexttile
-plot(t,x,'Color',[0.18 0.26 0.39]); hold on
-plot(det(hitDet)/fs,x(det(hitDet)+1),'go','MarkerSize',7,'LineWidth',1.4);
-plot(det(~hitDet)/fs,x(det(~hitDet)+1),'rx','MarkerSize',9,'LineWidth',1.4);
-plot(ref(~hitRef)/fs,x(ref(~hitRef)+1),'ms','MarkerSize',8,'LineWidth',1.4);
+plot(t,x,'Color',[0.18 0.26 0.39],'DisplayName','EKG'); hold on
+% Ime pripada narisani seriji, tudi kadar manjka katera od vrst napak.
+groups = {det(hitDet),det(~hitDet),ref(~hitRef)};
+styles = {'go','rx','ms'};
+labels = {'TP','FP','FN'};
+for i = 1:numel(groups)
+    idx = groups{i};
+    idx = idx(idx >= limits(1)*fs & idx <= limits(2)*fs);
+    if ~isempty(idx)
+        plot(idx/fs,x(idx+1),styles{i},'MarkerSize',8,'LineWidth',1.4, ...
+            'DisplayName',labels{i});
+    end
+end
 xline(ref/fs,':','Color',[0.35 0.35 0.35],'HandleVisibility','off');
 title([name '   |   EKG in referenčne oznake (navpične črte)']);
-ylabel('mV'); xlim([0 10])
-legend('EKG','TP','FP','FN','Location','northeast','Orientation','horizontal');
+ylabel('mV'); xlim(limits)
+legend('Location','northoutside','Orientation','horizontal');
 nexttile
-plot(u,stages.filtered); xlim([0 10]); ylabel('mV'); title('Filtrirani signal');
+plot(u,stages.filtered); xlim(limits); ylabel('mV'); title('Filtrirani signal');
 nexttile
-plot(u,stages.derivative); xlim([0 10]); title('Odvod');
+plot(u,stages.derivative); xlim(limits); title('Odvod');
 nexttile
 plot(u,stages.energy); hold on
 stairs(stages.candidates/stages.fs,stages.thresholds,'--','LineWidth',1.2);
-xlim([0 10]); title('Energija in prilagodljivi prag'); xlabel('Čas [s]');
+xlim(limits); title('Energija in prilagodljivi prag'); xlabel('Čas [s]');
 exportgraphics(layout,[base '.png'],'Resolution',150);
 end

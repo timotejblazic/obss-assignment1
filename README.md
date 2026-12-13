@@ -17,8 +17,9 @@ quick_test
 
 Preizkus obdeluje prvih 60 sekund zapisov `100`, `s20011` in `s30751`.
 Preveri začetne vzorce, referenčne oznake, zapis dolgih razmikov,
-ujemanje ena proti ena in branje izvozov. Odpre tri grafe prvih desetih
-sekund in jih shrani v `output/preview/` skupaj s kratkimi anotacijami.
+ujemanje ena proti ena in branje izvozov. Za vsak posnetek pokaže deset
+sekund okoli prve napake oziroma prvih deset sekund, če napak ni.
+Grafe shrani v `output/preview/` skupaj s kratkimi anotacijami.
 Navpične črte so reference, krogi pravilne zaznave, križci odvečne zaznave
 in kvadrati spregledani utripi. Ti kratki izseki niso za oddajo.
 

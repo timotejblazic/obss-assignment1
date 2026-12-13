@@ -6,15 +6,16 @@ str. 273–286, [DOI](https://doi.org/10.1016/0010-4809(83)90027-7).
 
 ## Zagon
 
-MATLAB zazna utripe in shrani anotacije. Orodji WFDB `bxb` in `sumstats`
-jih nato primerjata z referencami in izračunata metrike. Če so izvozi za obe
-različici že pripravljeni, lahko takoj zaženeš drugi korak.
+MATLAB zazna utripe. Orodji WFDB `wrann` in `rdann` zapišeta in preverita
+anotacije. Če so izvozi za obe različici že pripravljeni, lahko takoj
+zaženeš drugi korak z orodjema `bxb` in `sumstats`.
 
 ### 1. Detekcija v MATLAB-u
 
-Za trenutno mapo v MATLAB-u izberi koren projekta. Zadošča osnovni MATLAB.
+Pred zagonom [pripravi orodji WFDB](#priprava-orodij-wfdb) za izvoz.
+V MATLAB-u R2022a ali novejšem izberi koren projekta za trenutno mapo.
 V mapah `mit-bih-arrhythmia/` in `long-term-st/` morajo biti neposredno
-datoteke `.hea` in `.dat`. Referenčne datoteke `.atr` potrebuje šele WFDB.
+datoteke `.hea` in `.dat`. Referenčne datoteke `.atr` potrebuješ šele pri vrednotenju.
 
 ```matlab
 run_all()    % 48 zapisov MIT-BIH in 86 zapisov Long-Term ST, obe različici
@@ -25,8 +26,9 @@ Za vsak posnetek MATLAB izpiše število zaznav. Osnovna različica piše v
 izbrane izvoze. Datoteka `.asc` vsebuje en indeks na vrstico, `.qrs` pa enake
 indekse v binarni obliki WFDB MIT s tipom Q (nerazvrščen utrip). Indeksi se
 začnejo pri 0 in so podani pri izvorni frekvenci. Za indeksiranje v MATLAB-u
-prištej 1. Funkcija `detect_qrs` z `read_beats` preveri, ali binarni izvoz
-vsebuje natanko zaznane indekse.
+prištej 1. Funkcija `save_annotations` dopolni indekse iz `.asc` s polji
+za `wrann` v začasni mapi. Z `rdann` preveri indekse in oznake Q, preden
+shrani obe datoteki v izhodno mapo.
 
 Za delni zagon izberi enega od naslednjih ukazov.
 
@@ -41,9 +43,9 @@ detect_qrs('102', [], 'improved')    % en zapis, izboljšana različica
 ```
 
 Izbirni preizkus `quick_test` obdela prvih 60 sekund zapisov `100`, `s20011`
-in `s30751` z obema različicama. Preveri dekodiranje, zapis dolgih razmikov
-in branje izvozov. Grafe prvih desetih sekund in kratke anotacije shrani v
-`output/preview/`. Rdeči krogi označujejo zaznave. WFDB teh izsekov ne uporabi.
+in `s30751` z obema različicama. Preveri dekodiranje, prazen izvoz, indeks 0
+in dolge razmike. Grafe prvih desetih sekund in kratke anotacije shrani v
+`output/preview/`. Rdeči krogi označujejo zaznave. Teh izsekov ne vrednotimo.
 
 ### 2. Vrednotenje v PowerShellu
 
@@ -135,20 +137,21 @@ referenc ne spreminja.
 
 ### Priprava orodij WFDB
 
-Za evalvacijo potrebujes `bxb.exe` in `sumstats.exe` iz
-[paketa WFDB 10.7.0](https://physionet.org/content/wfdb/10.7.0/).
-Mapo z obema programoma (npr. `C:\wfdb\bin`) dodaj v uporabniski `PATH`.
-V novem PowerShellu v korenu projekta preveri poti in zazeni evalvacijo.
+Iz [paketa WFDB 10.7.0](https://physionet.org/content/wfdb/10.7.0/)
+potrebuješ `wrann.exe` in `rdann.exe` za izvoz ter `bxb.exe` in `sumstats.exe`
+za vrednotenje. Mapo s programi (npr. `C:\wfdb\bin`) dodaj v uporabniški
+`PATH`. Po spremembi poti znova zaženi MATLAB in v novem PowerShellu preveri
+dostopnost programov.
 
 ```powershell
-Get-Command bxb.exe, sumstats.exe
-.\evaluate_wfdb.ps1
+Get-Command wrann.exe, rdann.exe, bxb.exe, sumstats.exe
 ```
 
-Pot lahko podas tudi neposredno z `.\evaluate_wfdb.ps1 -Bin "C:\wfdb\bin"`.
+Samo za vrednotenje lahko pot podaš tudi z `.\evaluate_wfdb.ps1 -Bin "C:\wfdb\bin"`.
 
 ## Viri
 
 - [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/) in [Long-Term ST Database](https://physionet.org/content/ltstdb/1.0.0/)
 - [WFDB format 212](https://physionet.org/physiotools/wag/signal-5.htm) in [format anotacij](https://physionet.org/physiotools/wag/annot-5.htm)
-- [WFDB isqrs](https://physionet.org/content/wfdb/10.7.0/lib/ecgmap.h) in [bxb](https://physionet.org/physiotools/wag/bxb-1.htm)
+- [wrann](https://physionet.org/physiotools/wag/wrann-1.htm) in [rdann](https://physionet.org/physiotools/wag/rdann-1.htm)
+- [bxb](https://physionet.org/physiotools/wag/bxb-1.htm) in [sumstats](https://physionet.org/physiotools/wag/sumstats-1.htm)

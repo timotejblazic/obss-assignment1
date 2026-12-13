@@ -89,7 +89,7 @@ I estimated the typical RR interval $R$ using a moving median of up to nine cons
 
 \subsection{Evaluation}
 
-I compared the exported \texttt{.qrs} files with the reference \texttt{.atr} annotations using \texttt{bxb} from WFDB 10.7.0~\cite{wfdb}. The default protocol starts five minutes into each recording and uses a 150~ms matching tolerance. I used the gross statistics from \texttt{sumstats}, pooling true positives (TP), false positives (FP) and false negatives (FN) across each database. Sensitivity and positive predictivity were calculated as
+Using WFDB 10.7.0~\cite{wfdb}, I converted the sample indices from \texttt{.asc} to \texttt{.qrs} with \texttt{wrann} and verified them with \texttt{rdann}. I compared the detections with the reference \texttt{.atr} annotations using \texttt{bxb}. Its default protocol skips the first five minutes and uses a 150~ms matching tolerance. I used \texttt{sumstats} to pool true positives (TP), false positives (FP) and false negatives (FN) across each database. Sensitivity and positive predictivity were calculated as
 \begin{equation}
     \mathrm{Se} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}},
     \qquad

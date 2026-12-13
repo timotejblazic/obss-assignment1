@@ -6,11 +6,13 @@ if ~isfolder(out), mkdir(out); end
 assert(isempty(ligtenberg(zeros(1000,1), 250, 'baseline')));
 assert(isempty(ligtenberg(zeros(1000,1), 250, 'improved')));
 
-% Začetek pri 0, največji kratek razmik in dva dolga razmika (SKIP).
+% Preveri tudi prazen seznam, indeks 0 in dolge razmike (SKIP).
 base = tempname(out);
-sample = [0; 1023; 2047; 72047];
-save_annotations(base, sample);
-assert(isequal(sample, read_beats([base '.qrs'])), 'Napaka zapisa SKIP.');
+save_annotations(base, [], 250);
+assert(isempty(fileread([base '.asc'])), 'Prazen seznam mora dati prazno datoteko .asc.');
+save_annotations(base, 0, 250);
+assert(strcmp(strtrim(fileread([base '.asc'])), '0'), 'Manjka utrip pri indeksu 0.');
+save_annotations(base, [0; 1023; 2047; 72047], 360);
 delete([base '.asc'], [base '.qrs']);
 
 names = {'100','s20011','s30751'};
@@ -28,9 +30,7 @@ for k = 1:numel(names)
         assert(~isempty(beats) && all(beats >= 0 & beats < numel(x)), ...
             'Preveri detekcijo na %s.', info.name);
         base = fullfile(out, [info.name '_' method]);
-        save_annotations(base, beats);
-        assert(isequal(read_beats([base '.qrs']), beats), ...
-            'Neuspešna pretvorba %s.qrs.', base);
+        save_annotations(base, beats, fs);
         fprintf('%s %s (60 s): %d utripov\n', info.name, method, numel(beats));
         plot_stages(base, info.name, method, x, fs, stages, beats);
     end

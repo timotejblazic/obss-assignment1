@@ -1,33 +1,46 @@
-function save_annotations(base, beats)
-%SAVE_ANNOTATIONS Zapiši indekse v ASCII in pretvori .asc v WFDB MIT.
+function save_annotations(base, beats, fs)
+%SAVE_ANNOTATIONS Pretvori indekse iz .asc v .qrs in preveri zapis z WFDB.
 beats = beats(:);
-assert(all(beats >= 0 & beats == floor(beats)) && all(diff(beats)>0), ...
+assert(all(isfinite(beats) & beats >= 0 & beats == floor(beats)) && all(diff(beats)>0), ...
     'Indeksi morajo biti nenegativna, strogo naraščajoča cela števila.');
-asc = [base '.asc'];
-fid = fopen(asc, 'wt');
-assert(fid >= 0, 'Ne morem ustvariti %s.', asc);
-fprintf(fid, '%d\n', beats);
-assert(fclose(fid) == 0, 'Napaka pri zapiranju %s.', asc);
 
-fid = fopen(asc, 'rt');
-assert(fid >= 0, 'Ne morem prebrati %s.', asc);
-indices = fscanf(fid, '%d');
-fclose(fid);
-assert(isequal(indices(:), beats), 'Napaka pri zapisu ASCII.');
-dt = diff([0; indices(:)]);
-% Tip Q (13) pomeni nerazvrščen utrip. Razmiki nad 1023 potrebujejo SKIP.
-long = dt > 1023;
-pos = (1:numel(dt))' + 3*cumsum(long);
-words = zeros(numel(dt)+3*nnz(long)+1,1,'uint16'); % zadnja ničla je EOF
-p = pos(long);
-words(p-3) = 59*1024;
-words(p-2) = floor(dt(long)/65536);
-words(p-1) = mod(dt(long),65536);
-dt(long) = 0;
-words(pos) = 13*1024 + dt;
-fid = fopen([base '.qrs'], 'wb', 'ieee-le');
-assert(fid >= 0, 'Ne morem ustvariti %s.qrs.', base);
-written = fwrite(fid, words, 'uint16');
-status = fclose(fid);
-assert(status == 0 && written == numel(words), 'Napaka pri zapisu WFDB.');
+% Ob napaki pri pretvorbi ohranimo prejšnji izvoz.
+tmp = tempname;
+mkdir(tmp);
+cleanup = onCleanup(@() rmdir(tmp, 's'));
+asc = fullfile(tmp, 'beats.asc');
+inputFile = fullfile(tmp, 'input.txt');
+if isempty(beats)
+    % wrann lahko tudi prazno vrstico razume kot anotacijo. Vhod naj ima 0 bajtov.
+    fid = fopen(asc, 'wb');
+    assert(fid >= 0 && fclose(fid) == 0, 'Napaka pri ustvarjanju %s.', asc);
+    copyfile(asc, inputFile);
+else
+    writematrix(beats, asc, 'FileType', 'text');
+    indices = readlines(asc, 'EmptyLineRule', 'skip');
+    % Pri relativnem času wrann uporabi indeks iz drugega stolpca.
+    writelines("    0:00.000 " + indices + " Q 0 0 0", inputFile);
+end
+
+% Q označuje nerazvrščen utrip. Glava poda izvorno frekvenco zapisa.
+writelines("beats 0 " + fs + " 0", fullfile(tmp, 'beats.hea'));
+cmd = 'wrann -r beats -a qrs < input.txt && rdann -r beats -a qrs -e > check.txt';
+if ispc
+    cmd = sprintf('cd /d "%s" && set "WFDB=." && %s', tmp, cmd);
+else
+    cmd = sprintf('cd "%s" && export WFDB=. && %s', tmp, cmd);
+end
+[status, msg] = system(cmd);
+assert(status == 0, 'Preveri wrann in rdann v PATH. WFDB (%s): %s', base, msg);
+
+output = fileread(fullfile(tmp, 'check.txt'));
+if isempty(beats)
+    assert(isempty(output), 'WFDB je za prazen seznam vrnil anotacije za %s.', base);
+else
+    data = textscan(output, '%*s %f %s %*d %*d %*d');
+    assert(isequal(data{1}(:), beats) && all(strcmp(data{2}, 'Q')), ...
+        'WFDB je vrnil drugačne indekse ali oznake za %s.', base);
+end
+movefile(asc, [base '.asc']);
+movefile(fullfile(tmp, 'beats.qrs'), [base '.qrs']);
 end

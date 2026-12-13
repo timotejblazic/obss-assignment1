@@ -15,9 +15,7 @@ end
 if ~isfolder(outputDir), mkdir(outputDir); end
 info.fs = fs;
 info.output = fullfile(outputDir, info.name);
-save_annotations(info.output, beats);
-saved = read_beats([info.output '.qrs']);
-assert(isequal(saved(:), beats(:)), 'Pretvorba %s.qrs ni uspela.', info.name);
+save_annotations(info.output, beats, fs);
 if nargout == 0
     fprintf('%s (%s, %d Hz): %d utripov. Izhod: %s.qrs\n', ...
         info.name, info.lead, fs, numel(beats), info.output);

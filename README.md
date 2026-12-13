@@ -36,8 +36,6 @@ Za delni zagon izberi enega od naslednjih ukazov.
 run_all('mit')                       % obe različici na MIT-BIH
 run_all('ltst', 'baseline')          % samo osnovna na Long-Term ST
 run_all('all', 'baseline')           % samo osnovna na obeh zbirkah
-run_improved()                       % enako kot run_all('all', 'improved')
-run_improved('mit')                  % samo izboljšana na MIT-BIH
 detect_qrs('100')                    % en zapis, osnovna različica
 detect_qrs('102', [], 'improved')    % en zapis, izboljšana različica
 ```

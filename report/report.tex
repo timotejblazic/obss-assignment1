@@ -130,11 +130,14 @@ On MIT-BIH, false positives fell from 3,475 to 409 and missed beats fell from 8,
 
 \section{Discussion}
 
-The two excerpts in Fig.~\ref{fig:examples} illustrate why the baseline detector can fail in opposite ways. In record 102, several energy peaks within one complex led to closely spaced detections. The count of false positives for this record fell from 1,665 to zero, consistent with the effect of the refractory period. In record 228, the main problem was missed beats. Their count fell from 1,467 to 97.
+Figure~\ref{fig:examples} illustrates two weaknesses of the baseline detector. In record 102, several energy peaks within one complex triggered duplicate detections. False positives fell from 1,665 to zero, consistent with the 200~ms refractory period. In record 228, missed beats fell from 1,467 to 97. The baseline can miss entire sequences because once the threshold rises above successive QRS peaks, those peaks update only the noise center. Bounding the QRS center using local energy limits this effect.
 
-The trade-off was particularly clear in LTST record \texttt{s20651}. The baseline detector found only 74 of 103,570 reference beats during the evaluation period. The modified detector missed just three, but it also produced 10,508 false positives. This example shows why sensitivity alone can give a misleading impression of performance. A lower threshold helps recover weak beats but can also admit noise.
+\textit{Limitations and possible improvements.}
+In LTST record \texttt{s20651}, the baseline detected only 74 of 103,570 reference beats. The modified detector missed just three but produced 10,508 false positives. A lower threshold can admit both weak beats and sharp noise spikes with similar derivative energy. A follow-up experiment could test whether checking the width of borderline peaks reduces false positives without sacrificing sensitivity.
 
-I chose the parameters after inspecting errors on the same databases used for evaluation. The results therefore describe these recordings and may overestimate performance on new patients. A follow-up study should fix the parameters before testing on unseen subjects and evaluate each modification separately. The centered energy estimate also uses up to four future one-second blocks, so a real-time implementation would need a causal estimate or a processing delay.
+Search-back can mistake a genuine pause for a missed beat and accept a noise peak. Raising the search-back threshold above $0.5T$ when recent RR intervals vary widely could reduce this risk. Both the energy and RR estimates also use future data. For online monitoring, trailing medians could replace the centered medians, with search-back corrections reported after the next beat.
+
+I tuned and evaluated the detector on the same databases, so performance on new patients may be lower. Testing on unseen subjects with fixed parameters and removing one modification at a time would help assess generalization and each modification's contribution.
 
 \bibliographystyle{IEEEtran}
 \bibliography{report}

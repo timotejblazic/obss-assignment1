@@ -1,0 +1,142 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{datetime}
+\usepackage{microtype}
+
+\newdateformat{schoolyear}{%
+  \ifthenelse{\month > 9} % If current month is October or later
+    {\the\year/\the\numexpr\year+1-2000\relax} % Show current year / next year (last two digits)
+    {\the\numexpr\year-1\relax/\the\numexpr\year-2000\relax} % Show previous year / current year (last two digits)
+}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\usepackage{parskip}
+
+\begin{document}
+
+\title{A Robust-Digital QRS-Detection Algorithm for Arrhythmia Monitoring}
+
+\author{
+\IEEEauthorblockN{Timotej Blažič}
+\IEEEauthorblockA{\textit{OBSS \schoolyear\today, FRI, UL} \\
+    \textit{tb1565@student.uni-lj.si}}
+}
+
+\maketitle
+
+\begin{abstract}
+I implemented the single-lead QRS detector of Ligtenberg and Kunt in MATLAB and modified its classifier to reduce missed beats and duplicate detections. On the MIT-BIH Arrhythmia Database, sensitivity rose from 90.57\% to 99.65\% and positive predictivity rose from 95.97\% to 99.55\%. On the Long-Term ST Database, sensitivity rose from 83.82\% to 99.84\%, but additional false detections reduced positive predictivity from 99.34\% to 98.73\%.
+\end{abstract}
+
+\section{Introduction}
+
+The QRS complex marks ventricular depolarization in an electrocardiogram (ECG). Missing a complex makes the interval between detected beats appear too long. Counting one twice makes it appear too short. Both errors can distort rhythm analysis.
+
+The detector proposed by Ligtenberg and Kunt~\cite{ligtenberg} filters the ECG, differentiates it, accumulates the energy of the derivative, classifies energy peaks and refines the timing of each accepted beat. I investigated whether adapting the classifier to local signal amplitude and enforcing a minimum interval between detections could reduce both types of error.
+
+\section{Methods}
+
+\subsection{Data and preprocessing}
+
+I used the first channel of all 48 half-hour MIT-BIH recordings~\cite{mitdb} and all 86 Long-Term ST (LTST) recordings, which span roughly 17 to 48 hours each~\cite{ltstdb}. I decoded the 12-bit samples in WFDB format 212 and converted them to millivolts. To keep the detector's time windows identical across databases, I resampled MIT-BIH signals from 360 to 250~Hz by linear interpolation. LTST signals were already sampled at 250~Hz.
+
+\subsection{Baseline detector}
+
+\textit{Noise filter.}
+Two parallel branches apply moving averages twice. The short window (5 samples) smooths high-frequency noise and the long window (200 samples) estimates baseline drift. I subtracted the long-branch output from the short-branch output and compensated for the four-sample delay of the short branch.
+
+\textit{Differentiator and energy collector.}
+A centered five-point derivative $d[n]$ emphasizes steep QRS slopes. Squaring lets rising and falling slopes contribute to the same 15-sample energy sum,
+\begin{equation}
+    E[n] = \sum_{k=-7}^{7} d[n+k]^2.
+\end{equation}
+The detector selects local maxima of $E[n]$ within seven samples on either side, taking the first sample of a flat peak.
+
+\textit{Adaptive minimum-distance classifier.}
+The maximum and minimum energies in the first two seconds initialize the QRS and noise centers, $\mu_Q$ and $\mu_N$. The classifier assigns each peak of energy $v$ to the closer center and updates only that center using $\mu \leftarrow 0.9\mu + 0.1v$.
+
+\textit{Minimax search.}
+To locate an ECG peak of either polarity, both detectors use linear interpolation to find the nearest zero crossing of the derivative within ten samples of each accepted energy peak. If no crossing exists, they retain the energy peak position. I mapped the positions back to the original sampling rate and saved them as zero-based sample indices.
+
+\subsection{Modified classifier}
+
+\textit{Local energy estimate.}
+A large transient can raise $\mu_Q$ so far that subsequent beats are classified as noise and cannot lower it again. I computed a scale $S$ as the median of one-second energy maxima over the current second and up to four seconds on either side. I limited $\mu_Q$ to $[0.65S,1.4S]$ and $\mu_N$ to at most $0.25S$. When updating $\mu_Q$, I capped the candidate energy at $1.6S$.
+
+\textit{Lower threshold.}
+To admit weaker complexes, I replaced the midpoint between the two centers with a threshold one quarter of the way from noise to QRS,
+\begin{equation}
+    T = \mu_N + 0.25(\mu_Q-\mu_N).
+\end{equation}
+The classifier accepts candidates with $v>T$.
+
+\textit{Refractory period.}
+When two accepted peaks were less than 200~ms apart, I kept the stronger one. I repeated this check after localization because shifting peaks to zero crossings can shorten their separation.
+
+\textit{Search-back.}
+I estimated the typical RR interval $R$ using a moving median of up to nine consecutive intervals. For a gap of at least 500~ms and at least $1.65R$, I reconsidered rejected peaks. I restored at most one peak per gap, choosing the strongest candidate above half its original threshold and at least $\max(260~\mathrm{ms},0.45R)$ from each adjacent beat.
+
+\subsection{Evaluation}
+
+I compared the exported \texttt{.qrs} files with the reference \texttt{.atr} annotations using \texttt{bxb} from WFDB 10.7.0~\cite{wfdb}. The default protocol starts five minutes into each recording and uses a 150~ms matching tolerance. I used the gross statistics from \texttt{sumstats}, pooling true positives (TP), false positives (FP) and false negatives (FN) across each database. Sensitivity and positive predictivity were calculated as
+\begin{equation}
+    \mathrm{Se} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}},
+    \qquad
+    {+}\mathrm{P} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FP}}.
+\end{equation}
+
+\section{Results}
+
+\begin{table}[!t]
+\caption{QRS detection performance under the default WFDB protocol. Counts are pooled across each database.}
+\label{tab:results}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+Detector & TP & FP & FN & Se (\%) & +P (\%) \\
+\hline
+\multicolumn{6}{@{}l}{\textit{MIT-BIH Arrhythmia (48 recordings)}}\\
+Baseline & 82\,674 & 3\,475 & 8\,611 & 90.57 & 95.97 \\
+Improved & 90\,966 & 409 & 319 & 99.65 & 99.55 \\
+\hline
+\multicolumn{6}{@{}l}{\textit{Long-Term ST (86 recordings)}}\\
+Baseline & 7\,429\,709 & 49\,039 & 1\,433\,938 & 83.82 & 99.34 \\
+Improved & 8\,849\,683 & 113\,723 & 13\,964 & 99.84 & 98.73 \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figs/qrs_examples.pdf}
+\caption{Four-second excerpts from MIT-BIH. Vertical ticks show the reference annotations and detections. (a) In record 102, the baseline detector marked each of five beats twice. (b) In record 228, it missed all five beats. The modified detector marked each reference beat once in both excerpts.}
+\label{fig:examples}
+\end{figure}
+
+On MIT-BIH, false positives fell from 3,475 to 409 and missed beats fell from 8,611 to 319 (Table~\ref{tab:results}). On LTST, the baseline missed roughly one beat in six despite its 99.34\% positive predictivity. The modified detector missed 1,419,974 fewer beats but produced 64,684 more false positives, reducing positive predictivity by 0.61 percentage points.
+
+\section{Discussion}
+
+The two excerpts in Fig.~\ref{fig:examples} illustrate why the baseline detector can fail in opposite ways. In record 102, several energy peaks within one complex led to closely spaced detections. The count of false positives for this record fell from 1,665 to zero, consistent with the effect of the refractory period. In record 228, the main problem was missed beats. Their count fell from 1,467 to 97.
+
+The trade-off was particularly clear in LTST record \texttt{s20651}. The baseline detector found only 74 of 103,570 reference beats during the evaluation period. The modified detector missed just three, but it also produced 10,508 false positives. This example shows why sensitivity alone can give a misleading impression of performance. A lower threshold helps recover weak beats but can also admit noise.
+
+I chose the parameters after inspecting errors on the same databases used for evaluation. The results therefore describe these recordings and may overestimate performance on new patients. A follow-up study should fix the parameters before testing on unseen subjects and evaluate each modification separately. The centered energy estimate also uses up to four future one-second blocks, so a real-time implementation would need a causal estimate or a processing delay.
+
+\bibliographystyle{IEEEtran}
+\bibliography{report}
+
+\end{document}
